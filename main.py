@@ -22,6 +22,8 @@ from Src.Core.message_type import message_type
 from Src.Logics.logger import logger
 from Src.Logics.observer import observer
 from Src.Dtos.report_data_dto import report_data_dto
+from Src.Models.nomenclature_model import nomenclature_model
+from Src.Logics.nomenclature_delete_observer import nomenclature_delete_observer
 
 api = connexion.FlaskApp(__name__)
 
@@ -54,6 +56,7 @@ storage.load(_storage_models_path(), _storage_path())
 factory = report_factory()
 resolver = entity_resolver(storage)
 references = reference_finder(resolver.all_entities)
+observer.add(nomenclature_delete_observer(storage))
 
 def _log(event_type: event_types, message, system_name, message_types=message_type.INFO):
     observer.create(event_type, {"message": message, "system_name": system_name, "message_type": message_types})
@@ -481,6 +484,36 @@ def delete(code: str):
 
     return "", 204
 
+@api.route("/api/delete_nomenclature/<code>", methods=["DELETE"])
+def delete_nomenclature(code: str):
+    """Удалятет номенклатуроу по уникальному коду, параллельно удаляя ингредменты, котоырйе содержаться во всех рецептах"""
+
+    existing = resolver.find_by_code(code)
+    if existing is None:
+        return f"Сущность с кодом {code!r} не найдена", 404
+
+    if not isinstance(existing, nomenclature_model):
+        return f"Сущность с кодом {code!r} на является номенклавтурой", 404
+
+    name = existing.full_name
+
+    if not resolver.remove(existing):
+        return "Ошибка удаления из хранилища", 500
+
+    params = {"nomenclature": existing, "full_name": name, "message": f"Номенклатура с кодам {code!r} и названием {name} удалена", "system_name": "crud", "message_type": message_type.INFO}
+    observer.create(event_types.DELETE_NOMENCLATURE, params)
+
+    val = params.get("cleaned_recipes", [])
+
+    if not val:
+        message = f"Номенклатура с кодам {code!r} и названием {name} удалена. Ингредиент с названием {name} не найден в рецептах."
+    else:
+        rec = ", ".join(val)
+        message = f"Номенклатура с кодам {code!r} и названием {name} удалена. Ингредиент с названием {name} удален из рецептов {rec}. Их количество {len(val)}"
+
+    return message, 200
+
+    
 
 @api.route("/api/update/<code>", methods=["PATCH"])
 def update(code: str):
@@ -640,6 +673,20 @@ def download_logs():
         return "Этот формат не является файлом", 400
 
     return _send_binary(res, f"logs.{report_type.slug}")
+
+@api.route("/api/get_recipes", methods=["GET"])
+def get_recipes():
+    """Выводит все рецепты и их ингредиенты."""
+    items = []
+
+    for recipe in storage.recipes:
+        items.append({
+            "name": recipe.name,
+            "unique_code": recipe.unique_code,
+            "ingredients": [{"full_name": getattr(item, "full_name", ""), "brutto": getattr(item, "brutto", None),} for item in recipe.ingredients], "preparation_method": list(recipe.preparation_method.keys())
+            })
+
+    return {"count": len(items), "items": items}, 200
     
 if __name__ == "__main__":
     api.add_api('openapi.yaml')
