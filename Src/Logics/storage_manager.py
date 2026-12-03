@@ -8,7 +8,9 @@ from Src.Models.range_model import range_model
 from Src.Models.warehouse_model import warehouse_model
 from Src.Models.transaction_model import transaction_model
 from Src.Core.event_type import event_types
+from Src.Core.exception import arguments_exeption
 from Src.Core.message_type import message_type
+from Src.Dtos.log_event_dto import log_event_dto
 from Src.Logics.observer import observer
 
 
@@ -137,6 +139,9 @@ class storage_manager(abstract_manager):
         return False
 
     def add_transaction(self, value: transaction_model) -> bool:
+        if value.value == 0:
+            raise arguments_exeption("value", "Значение транзакции не может быть нулевым")
+
         if not self._is_unique(self._transactions, value):
             return False
         self._transactions.append(value)
@@ -144,13 +149,14 @@ class storage_manager(abstract_manager):
         if value.value > 0:
             event = event_types.WAREHOUSE_INCOME
             what_event = "Приход"
-        elif value.value < 0:
+        else:
             event = event_types.WAREHOUSE_OUTCOME
             what_event = "Расход"
 
-        observer.create(event, {"message": (f"{what_event}: {abs(value.value)} "
-        f"в продукте {value.nomenclatures.name} "
-        f"на складе {value.warehouses.name}"),"system_name": "warehouse","message_type": message_type.INFO})
+        observer.create(event, log_event_dto.create(
+            message=(f"{what_event}: {abs(value.value)} "
+                     f"в продукте {value.nomenclatures.name} "
+                     f"на складе {value.warehouses.name}"),system_name="warehouse",message_type=message_type.INFO).to_dict())
         return True
         
 
