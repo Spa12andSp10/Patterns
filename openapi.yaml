@@ -649,7 +649,7 @@ paths:
                       items:
                         $ref: '#/components/schemas/CodeItem'
                   - type: object
-                    description: Один тип (когда задан ?type=).
+                    description: Один тип.
                     properties:
                       type:
                         type: string
@@ -670,6 +670,68 @@ paths:
             text/plain:
               schema:
                 type: string
+
+  /api/get_recipes:
+    get:
+      summary: Все рецепты с ингредиентами
+      description: |
+        Возвращает список всех рецептов из хранилища.
+      operationId: main.get_recipes
+      responses:
+        '200':
+          description: Список рецептов.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count:
+                    type: integer
+                    description: Количество рецептов.
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                          description: Название рецепта.
+                        unique_code:
+                          type: string
+                          description: Уникальный код рецепта.
+                        ingredients:
+                          type: array
+                          description: Состав рецепта.
+                          items:
+                            type: object
+                            properties:
+                              full_name:
+                                type: string
+                                description: Полное имя ингредиента.
+                              brutto:
+                                type: number
+                                nullable: true
+                                description: Брутто ингредиента.
+                        preparation_method:
+                          type: array
+                          description: Ключи способов приготовления.
+                          items:
+                            type: string
+              example:
+                count: 1
+                items:
+                  - name: "Pasta with beef in milk-apple sauce"
+                    unique_code: "8419f6b517644e509bfdb5c4d293907a"
+                    ingredients:
+                      - full_name: "Durum wheat pasta"
+                        brutto: 400
+                      - full_name: "Pasteurized milk 3.2%"
+                        brutto: 300
+                    preparation_method:
+                      - "Durum wheat pasta"
+                      - "Pasteurized milk 3.2%"
+        '500':
+          $ref: '#/components/responses/ServerError'
 
   /api/get_formats:
     get:
@@ -940,6 +1002,32 @@ paths:
             text/plain:
               schema:
                 type: string
+  /api/delete_nomenclature/{code}:
+    delete:
+      summary: Удалить номенклатуру и её ингредиент из всех рецептов
+      description: |
+        Удаляет номенклатуру с заданным `unique_code`.
+        Затем по `full_name` этой номенклатуры ищет одноименнфй ингредиент
+        во всех рецептах и удаляет его из каждого найденного рецепта.
+        Если индегриент не найден ни в одном рецепте, то номенклатура
+        всё равно удаляется, а в ответе выводится, что в рецептах
+        ничего не удалено и номенклатура удалилась.
+      operationId: main.delete_nomenclature
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Уникальный код номенклатуры.
+      responses:
+        '204':
+          description: Номенклатура и, возможно, ингредиенрты удалены.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          description: Ошибка удаления номенклатуры из хранилища.
+
   /api/update/{code}:
     patch:
       summary: Обновить поля сущности по коду
